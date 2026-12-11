@@ -1,8 +1,18 @@
-# `gb-emulator` — Game Boy SM83 CPU & 64 KB MMU MVP
+# gb-emulator
 
-Compact educational Game Boy hardware emulation MVP implementing SM83 opcode dispatch, flag register handling, and 64 KB address space mapping, verified with automated unit tests and GitHub Actions CI.
+## About
 
-## Run Tests
+`gb-emulator` is a compact Game Boy hardware emulation prototype implementing SM83 CPU opcode dispatch, flag register updates, and a 64 KB memory management unit (MMU).
+
+## Features
+
+- **SM83 Instruction Decode:** Executes core 8-bit arithmetic, load, and jump operations with accurate flag state.
+- **64 KB Address Space:** Models ROM, WRAM, and register boundaries in a testable Python/C layout.
+
+## How to Use
+
+### Run Tests
+
 ```bash
 python -m unittest discover -s tests -v
 ```
