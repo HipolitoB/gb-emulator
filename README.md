@@ -1,14 +1,8 @@
-# gb-emulator
+# `gb-emulator` — Game Boy SM83 CPU & 64 KB MMU MVP
 
-Clean-room Python **Game Boy (DMG / Sharp SM83)** CPU & 64 KB MMU emulator MVP with zero external runtime dependencies.
+Compact educational Game Boy hardware emulation MVP implementing SM83 opcode dispatch, flag register handling, and 64 KB address space mapping, verified with automated unit tests and GitHub Actions CI.
 
-## Features
-- **`gb_emu/mmu.py`**: 64 KB addressable memory space with ROM loader, 16-bit read/write helpers, and `$FF01/$FF02` serial trap.
-- **`gb_emu/cpu.py`**: Fetch-decode-execute SM83 core (`LD`, `ADD`, `SUB`, `INC`, `DEC`, `JR`, `JR NZ`, `JP`, `CALL`, `RET`, `LDH`, `HALT`, Z/N/H/C flags).
-- **`gb_emu/cli.py`**: Built-in machine-code demo summing `1+2+3+4+5` into `A` and `$C000`.
-
-## Run & Test
+## Run Tests
 ```bash
-python -m gb_emu.cli
 python -m unittest discover -s tests -v
 ```
