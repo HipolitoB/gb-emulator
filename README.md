@@ -1,5 +1,7 @@
 # gb-emulator
 
+[![CI](https://github.com/HipolitoB/gb-emulator/actions/workflows/ci.yml/badge.svg)](https://github.com/HipolitoB/gb-emulator/actions/workflows/ci.yml)
+
 ## About
 
 `gb-emulator` is a compact Game Boy hardware emulation prototype implementing SM83 CPU opcode dispatch, flag register updates, and a 64 KB memory management unit (MMU).
