@@ -36,6 +36,33 @@ class SM83CPU:
         self.f = flags & 0xF0
 
     @property
+    def af(self) -> int:
+        return (self.a << 8) | (self.f & 0xF0)
+
+    @af.setter
+    def af(self, value: int) -> None:
+        self.a = (value >> 8) & 0xFF
+        self.f = value & 0xF0
+
+    @property
+    def bc(self) -> int:
+        return (self.b << 8) | self.c
+
+    @bc.setter
+    def bc(self, value: int) -> None:
+        self.b = (value >> 8) & 0xFF
+        self.c = value & 0xFF
+
+    @property
+    def de(self) -> int:
+        return (self.d << 8) | self.e
+
+    @de.setter
+    def de(self, value: int) -> None:
+        self.d = (value >> 8) & 0xFF
+        self.e = value & 0xFF
+
+    @property
     def hl(self) -> int:
         return (self.h << 8) | self.l
 
@@ -74,6 +101,51 @@ class SM83CPU:
         )
         self.a = res & 0xFF
 
+    def _cp8(self, value: int) -> None:
+        self._set_flags(
+            z=self.a == value,
+            n=True,
+            h=(self.a & 0x0F) < (value & 0x0F),
+            c=self.a < value,
+        )
+
+    def _and8(self, value: int) -> None:
+        self.a &= value
+        self._set_flags(z=self.a == 0, n=False, h=True, c=False)
+
+    def _or8(self, value: int) -> None:
+        self.a |= value
+        self._set_flags(z=self.a == 0, n=False, h=False, c=False)
+
+    def _xor8(self, value: int) -> None:
+        self.a ^= value
+        self._set_flags(z=self.a == 0, n=False, h=False, c=False)
+
+    def _push16(self, value: int) -> None:
+        self.sp = (self.sp - 2) & 0xFFFF
+        self.mmu.write_word(self.sp, value)
+
+    def _pop16(self) -> int:
+        val = self.mmu.read_word(self.sp)
+        self.sp = (self.sp + 2) & 0xFFFF
+        return val
+
+    def _jr_cond(self, cond: bool) -> int:
+        offset = self._fetch()
+        if offset >= 0x80:
+            offset -= 0x100
+        if cond:
+            self.pc = (self.pc + offset) & 0xFFFF
+            return 12
+        return 8
+
+    def _jp_cond(self, cond: bool) -> int:
+        target = self._fetch16()
+        if cond:
+            self.pc = target
+            return 16
+        return 12
+
     def step(self) -> int:
         """Fetch, decode, and execute a single SM83 instruction."""
         if self.halted:
@@ -105,23 +177,34 @@ class SM83CPU:
             self.pc = (self.pc + offset) & 0xFFFF
             cyc = 12
         elif op == 0x20:  # JR NZ, r8
-            offset = self._fetch()
-            if offset >= 0x80:
-                offset -= 0x100
-            if not (self.f & self.FLAG_Z):
-                self.pc = (self.pc + offset) & 0xFFFF
-                cyc = 12
-            else:
-                cyc = 8
+            cyc = self._jr_cond(not (self.f & self.FLAG_Z))
         elif op == 0x21:  # LD HL, nn
             self.hl = self._fetch16()
             cyc = 12
+        elif op == 0x22:  # LD (HL+), A
+            self.mmu.write_byte(self.hl, self.a)
+            self.hl = (self.hl + 1) & 0xFFFF
+            cyc = 8
+        elif op == 0x28:  # JR Z, r8
+            cyc = self._jr_cond(bool(self.f & self.FLAG_Z))
+        elif op == 0x2A:  # LD A, (HL+)
+            self.a = self.mmu.read_byte(self.hl)
+            self.hl = (self.hl + 1) & 0xFFFF
+            cyc = 8
         elif op == 0x3C:  # INC A
             self.a = (self.a + 1) & 0xFF
             self._set_flags(z=self.a == 0, n=False, h=(self.a & 0x0F) == 0)
+        elif op == 0x3D:  # DEC A
+            self._set_flags(n=True, h=(self.a & 0x0F) == 0)
+            self.a = (self.a - 1) & 0xFF
+            self._set_flags(z=self.a == 0)
         elif op == 0x3E:  # LD A, n
             self.a = self._fetch()
             cyc = 8
+        elif op == 0x47:  # LD B, A
+            self.b = self.a
+        elif op == 0x4F:  # LD C, A
+            self.c = self.a
         elif op == 0x76:  # HALT
             self.halted = True
         elif op == 0x77:  # LD (HL), A
@@ -129,36 +212,82 @@ class SM83CPU:
             cyc = 8
         elif op == 0x78:  # LD A, B
             self.a = self.b
+        elif op == 0x79:  # LD A, C
+            self.a = self.c
+        elif op == 0x7E:  # LD A, (HL)
+            self.a = self.mmu.read_byte(self.hl)
+            cyc = 8
         elif op == 0x80:  # ADD A, B
             self._add8(self.b)
         elif op == 0x90:  # SUB B
             self._sub8(self.b)
+        elif op == 0xA8:  # XOR B
+            self._xor8(self.b)
+        elif op == 0xAF:  # XOR A
+            self._xor8(self.a)
+        elif op == 0xB0:  # OR B
+            self._or8(self.b)
+        elif op == 0xC1:  # POP BC
+            self.bc = self._pop16()
+            cyc = 12
+        elif op == 0xC2:  # JP NZ, nn
+            cyc = self._jp_cond(not (self.f & self.FLAG_Z))
         elif op == 0xC3:  # JP nn
             self.pc = self._fetch16()
+            cyc = 16
+        elif op == 0xC5:  # PUSH BC
+            self._push16(self.bc)
             cyc = 16
         elif op == 0xC6:  # ADD A, n
             self._add8(self._fetch())
             cyc = 8
+        elif op == 0xCA:  # JP Z, nn
+            cyc = self._jp_cond(bool(self.f & self.FLAG_Z))
         elif op == 0xCD:  # CALL nn
             target = self._fetch16()
-            self.sp = (self.sp - 2) & 0xFFFF
-            self.mmu.write_word(self.sp, self.pc)
+            self._push16(self.pc)
             self.pc = target
             cyc = 24
         elif op == 0xC9:  # RET
-            self.pc = self.mmu.read_word(self.sp)
-            self.sp = (self.sp + 2) & 0xFFFF
+            self.pc = self._pop16()
+            cyc = 16
+        elif op == 0xD1:  # POP DE
+            self.de = self._pop16()
+            cyc = 12
+        elif op == 0xD5:  # PUSH DE
+            self._push16(self.de)
             cyc = 16
         elif op == 0xE0:  # LDH (n), A
             offset = self._fetch()
             self.mmu.write_byte(0xFF00 + offset, self.a)
             cyc = 12
+        elif op == 0xE1:  # POP HL
+            self.hl = self._pop16()
+            cyc = 12
+        elif op == 0xE5:  # PUSH HL
+            self._push16(self.hl)
+            cyc = 16
+        elif op == 0xE6:  # AND n
+            self._and8(self._fetch())
+            cyc = 8
         elif op == 0xEA:  # LD (nn), A
             self.mmu.write_byte(self._fetch16(), self.a)
             cyc = 16
+        elif op == 0xF1:  # POP AF
+            self.af = self._pop16()
+            cyc = 12
+        elif op == 0xF5:  # PUSH AF
+            self._push16(self.af)
+            cyc = 16
+        elif op == 0xF6:  # OR n
+            self._or8(self._fetch())
+            cyc = 8
         elif op == 0xFA:  # LD A, (nn)
             self.a = self.mmu.read_byte(self._fetch16())
             cyc = 16
+        elif op == 0xFE:  # CP n
+            self._cp8(self._fetch())
+            cyc = 8
         else:
             raise NotImplementedError(f"Unsupported SM83 opcode: 0x{op:02X} at PC=0x{(self.pc - 1) & 0xFFFF:04X}")
 

@@ -24,10 +24,11 @@
 
 ## How to Use
 
-### Run Demo & Tests
+### Run Demo, ROMs & Tests
 
 ```bash
 python -m gb_emu.cli
+python -m gb_emu.cli --rom path/to/rom.gb --max-steps 1000 --trace
 python -m unittest discover -s tests -v
 ```
 
